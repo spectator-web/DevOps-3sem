@@ -1,0 +1,4 @@
+<Solution>
+  <Project Path="LifePilot.Api/LifePilot.Api.csproj" />
+  <Project Path="LifePilot.Tests/LifePilot.Tests.csproj" />
+</Solution>
