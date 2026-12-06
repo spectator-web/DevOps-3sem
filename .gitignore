@@ -9,3 +9,10 @@
 .vscode/
 .idea/
 .DS_Store
+
+# SSL certificates and private keys
+life-pilot/nginx/ssl/*.pfx
+life-pilot/nginx/ssl/*.key
+
+# Password files
+life-pilot/nginx/htpasswd
