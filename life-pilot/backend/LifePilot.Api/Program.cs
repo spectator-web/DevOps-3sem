@@ -18,6 +18,20 @@ var connString = builder.Configuration.GetConnectionString("Default")
 builder.Services.AddNpgsqlDataSource(connString);
 
 var app = builder.Build();
+var instanceId = Environment.GetEnvironmentVariable("BACKEND_INSTANCE") ?? "unknown";
+
+app.Use(async (context, next) =>
+{
+    context.Response.OnStarting(() =>
+    {
+        context.Response.Headers["X-Server-Instance"] = instanceId;
+        return Task.CompletedTask;
+    });
+
+    await next();
+});
+
+
 
 app.UseCors();
 
