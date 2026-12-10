@@ -94,7 +94,7 @@ jobs:
 
     steps:
       - name: Check Docker access
-        shell: pwsh
+        shell: powershell
         run: |
           whoami
           docker version
@@ -108,13 +108,13 @@ jobs:
       - name: Pull Docker image
         env:
           IMAGE: ${{ env.IMAGE_NAME }}:${{ github.sha }}
-        shell: pwsh
+        shell: powershell
         run: docker pull $env:IMAGE
 
       - name: Deploy application
         env:
           IMAGE: ${{ env.IMAGE_NAME }}:${{ github.sha }}
-        shell: pwsh
+        shell: powershell
         run: |
           $existing = docker ps -a --format '{{.Names}}' |
             Where-Object { $_ -eq 'lifepilot-good' }
@@ -131,7 +131,7 @@ jobs:
 
       # Этап 6. Проверка работоспособности
       - name: Health check
-        shell: pwsh
+        shell: powershell
         run: |
           $healthy = $false
 
