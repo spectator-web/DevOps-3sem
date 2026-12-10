@@ -108,9 +108,8 @@ jobs:
       - name: Pull Docker image
         env:
           IMAGE: ${{ env.IMAGE_NAME }}:${{ github.sha }}
-        shell: powershell
-        run: Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass -Force
-            docker pull $env:IMAGE
+        shell: powershell -ExecutionPolicy Bypass -File {0}
+        run: docker pull $env:IMAGE
 
       - name: Deploy application
         env:
