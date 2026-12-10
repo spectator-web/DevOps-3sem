@@ -1,4 +1,5 @@
-﻿namespace LifePilot.Tests;
+﻿
+namespace LifePilot.Tests;
 
 public class BasicTests
 {
@@ -6,5 +7,13 @@ public class BasicTests
     public void Math_ShouldWork()
     {
         Assert.Equal(4, 2 + 2);
+    }
+
+    [Fact]
+    public void ProductName_ShouldNotBeEmpty()
+    {
+        string productName = "Milk";
+
+        Assert.False(string.IsNullOrWhiteSpace(productName));
     }
 }

@@ -17,7 +17,9 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
-
+      - name: Run tests
+        run: |
+          dotnet test life-pilot/backend/LifePilot.sln
       - name: Build Docker image
         run: |
           docker build \
