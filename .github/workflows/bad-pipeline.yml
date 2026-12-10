@@ -1,0 +1,42 @@
+
+name: Bad CI-CD Pipeline
+
+on:
+  push:
+    branches:
+      - lab3
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  build-and-deploy:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@main
+
+      - name: Build Docker image
+        run: |
+          docker build \
+            -f life-pilot/Dockerfile.good \
+            -t lifepilot:latest \
+            ./life-pilot
+
+      - name: Login to registry
+        run: |
+          echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io \
+            -u "${{ github.actor }}" \
+            --password-stdin
+
+      - name: Push image
+        run: |
+          docker tag lifepilot:latest ghcr.io/${{ github.repository_owner }}/lifepilot:latest
+          docker push ghcr.io/${{ github.repository_owner }}/lifepilot:latest
+
+      - name: Deploy
+        run: |
+          echo "Deploying application..."
+          docker compose -f life-pilot/docker-compose.yml up -d
