@@ -1,18 +1,53 @@
+
 services:
+  # PostgreSQL
   db:
     image: postgres:16
+    cpus: "0.25"
+    mem_limit: 32m
     container_name: lifepilot-db
     environment:
       POSTGRES_DB: lifepilot
       POSTGRES_USER: lifepilot
       POSTGRES_PASSWORD: lifepilot
-    ports:
-      - "5433:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
-      - ./db/init.sql:/docker-entrypoint-initdb.d/init.sql
+      - ./db/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    networks:
+      - backend-network
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U lifepilot -d lifepilot"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+    restart: unless-stopped
+
+  # ASP.NET Core API
+  backend:
+    container_name: lifepilot-backend
+    cpus: "0.50"
+    mem_limit: 512m
+    build:
+      context: .
+      dockerfile: Dockerfile.good
+    environment:
+      ConnectionStrings__Default: "Host=db;Port=5432;Database=lifepilot;Username=lifepilot;Password=lifepilot"
+      BACKEND_INSTANCE: "docker-backend"
+    expose:
+      - "8080"
+    depends_on:
+      db:
+        condition: service_healthy
+    networks:
+      - frontend-network
+      - backend-network
+    restart: unless-stopped
+
+  # Nginx: frontend + reverse proxy
   nginx:
     image: nginx:alpine
+    cpus: "0.25"
+    mem_limit: 128m
     container_name: lifepilot-nginx
     ports:
       - "8080:80"
@@ -24,10 +59,16 @@ services:
       - ./frontend:/usr/share/nginx/html:ro
       - ./nginx/htpasswd:/etc/nginx/htpasswd:ro
       - ./docs/public:/var/www/lifepilot-docs:ro
-    extra_hosts:
-      - "host.docker.internal:host-gateway"
+    depends_on:
+      - backend
+    networks:
+      - frontend-network
     restart: unless-stopped
-    
 
 volumes:
   pgdata:
+
+networks:
+  frontend-network:
+  backend-network:
+    internal: true

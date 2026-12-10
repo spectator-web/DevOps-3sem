@@ -1,0 +1,20 @@
+# Git
+.git
+.gitignore
+
+# .NET
+**/bin/
+**/obj/
+**/.vs/
+
+# Frontend
+**/node_modules/
+**/dist/
+
+# Секреты
+**/*.key
+**/*.pfx
+nginx/htpasswd
+
+# Docker
+**/Dockerfile.bad

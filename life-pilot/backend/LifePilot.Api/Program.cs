@@ -18,7 +18,7 @@ var connString = builder.Configuration.GetConnectionString("Default")
 builder.Services.AddNpgsqlDataSource(connString);
 
 var app = builder.Build();
-var instanceId = Environment.GetEnvironmentVariable("BACKEND_INSTANCE") ?? "unknown";
+var instanceId = Environment.GetEnvironmentVariable("BACKEND_INSTANCE") ?? "life-pilot";
 
 app.Use(async (context, next) =>
 {
@@ -70,7 +70,7 @@ app.MapPost("/api/products", async (NpgsqlDataSource dataSource, CreateProductDt
 
     return Results.Created($"/api/products/{id}", new { Id = id });
 });
-
+app.MapGet("/health", () => Results.Ok("Healthy v2"));
 app.Run();
 
 record ProductDto(int Id, string Name, string? Description, string Unit);

@@ -1,0 +1,42 @@
+# Этап 1: восстановление зависимостей
+FROM mcr.microsoft.com/dotnet/sdk:10.0@sha256:cf3f65c82e25016f002204a1940137934f5a368b4fa7084b6b744b08a4832eff AS build
+
+WORKDIR /src
+
+# Сначала копируем только файл проекта — зависимости кешируются отдельно
+COPY backend/LifePilot.Api/LifePilot.Api.csproj ./LifePilot.Api/
+
+RUN dotnet restore ./LifePilot.Api/LifePilot.Api.csproj
+
+# Затем копируем исходный код
+COPY backend/LifePilot.Api/ ./LifePilot.Api/
+
+# Публикуем приложение
+RUN dotnet publish ./LifePilot.Api/LifePilot.Api.csproj \
+    -c Release \
+    -o /app/publish \
+    --no-restore
+
+# Этап 2: финальный runtime-образ
+FROM mcr.microsoft.com/dotnet/aspnet:10.0@sha256:446dbac5f41166b69462c29c109999b5bfc893993c4fe112cfe4a25e953272c5 AS final
+
+USER root
+
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends curl \
+    && rm -rf /var/lib/apt/lists/*
+
+WORKDIR /app
+
+COPY --from=build /app/publish .
+
+ENV ASPNETCORE_URLS=http://+:8080
+
+EXPOSE 8080
+
+HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
+    CMD curl -f http://localhost:8080/health || exit 1
+
+USER $APP_UID
+
+ENTRYPOINT ["dotnet", "LifePilot.Api.dll"]
