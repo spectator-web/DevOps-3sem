@@ -97,13 +97,14 @@ jobs:
         shell: powershell -ExecutionPolicy Bypass -File {0}
         run: |
           whoami
-          docker version
-      - name: Login to GHCR
-        uses: docker/login-action@184bdaa0721073962dff0199f1fb9940f07167d1
-        with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
+
+          $docker = "C:\Users\nikit\AppData\Local\Programs\DockerDesktop\resources\bin\docker.exe"
+
+          Write-Host "Docker exists:"
+          Test-Path $docker
+
+          Write-Host "Docker version:"
+          & $docker version
 
       - name: Pull Docker image
         env:
