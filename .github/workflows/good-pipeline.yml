@@ -94,8 +94,9 @@ jobs:
 
     steps:
       - name: Check Docker access
-        shell: powershell -ExecutionPolicy Bypass
+        shell: powershell
         run: |
+          Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass -Force
           whoami
           docker version
       - name: Login to GHCR
@@ -108,14 +109,16 @@ jobs:
       - name: Pull Docker image
         env:
           IMAGE: ${{ env.IMAGE_NAME }}:${{ github.sha }}
-        shell: powershell -ExecutionPolicy Bypass
-        run: docker pull $env:IMAGE
+        shell: powershell
+        run: Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass -Force
+            docker pull $env:IMAGE
 
       - name: Deploy application
         env:
           IMAGE: ${{ env.IMAGE_NAME }}:${{ github.sha }}
-        shell: powershell -ExecutionPolicy Bypass
+        shell: powershell
         run: |
+          Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass -Force
           $existing = docker ps -a --format '{{.Names}}' |
             Where-Object { $_ -eq 'lifepilot-good' }
 
@@ -131,8 +134,9 @@ jobs:
 
       # Этап 6. Проверка работоспособности
       - name: Health check
-        shell: powershell -ExecutionPolicy Bypass
+        shell: powershell
         run: |
+          Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass -Force
           $healthy = $false
 
           for ($i = 0; $i -lt 30; $i++) {
