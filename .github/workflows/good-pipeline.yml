@@ -94,7 +94,7 @@ jobs:
 
     steps:
       - name: Check Docker access
-        shell: powershell
+        shell: powershell -ExecutionPolicy Bypass
         run: |
           whoami
           docker version
@@ -108,13 +108,13 @@ jobs:
       - name: Pull Docker image
         env:
           IMAGE: ${{ env.IMAGE_NAME }}:${{ github.sha }}
-        shell: powershell
+        shell: powershell -ExecutionPolicy Bypass
         run: docker pull $env:IMAGE
 
       - name: Deploy application
         env:
           IMAGE: ${{ env.IMAGE_NAME }}:${{ github.sha }}
-        shell: powershell
+        shell: powershell -ExecutionPolicy Bypass
         run: |
           $existing = docker ps -a --format '{{.Names}}' |
             Where-Object { $_ -eq 'lifepilot-good' }
@@ -131,7 +131,7 @@ jobs:
 
       # Этап 6. Проверка работоспособности
       - name: Health check
-        shell: powershell
+        shell: powershell -ExecutionPolicy Bypass
         run: |
           $healthy = $false
 
