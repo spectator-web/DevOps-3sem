@@ -16,7 +16,7 @@ jobs:
 
     steps:
       - name: Checkout
-        uses: actions/checkout@main
+        uses: actions/checkout@v4
 
       - name: Build Docker image
         run: |
@@ -25,7 +25,7 @@ jobs:
             -t lifepilot:latest \
             ./life-pilot
 
-      - name: Login to registry
+      - name: Login to GitHub Container Registry
         run: |
           echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io \
             -u "${{ github.actor }}" \
@@ -39,4 +39,7 @@ jobs:
       - name: Deploy
         run: |
           echo "Deploying application..."
-          docker compose -f life-pilot/docker-compose.yml up -d
+          docker run -d \
+            --name lifepilot-bad \
+            -p 8080:8080 \
+            ghcr.io/${{ github.repository_owner }}/lifepilot:latest
