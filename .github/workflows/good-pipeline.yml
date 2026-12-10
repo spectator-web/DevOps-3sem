@@ -1,0 +1,160 @@
+
+name: Good CI-CD Pipeline
+
+on:
+  push:
+    branches:
+      - lab3
+
+permissions:
+  contents: read
+
+env:
+  IMAGE_NAME: ghcr.io/${{ github.repository_owner }}/lifepilot
+
+jobs:
+  # CI: выполняется в облаке GitHub
+  ci:
+    name: Test, Build, Scan and Push
+    runs-on: ubuntu-24.04
+
+    permissions:
+      contents: read
+      packages: write
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+
+      # Устанавливаем фиксированную основную версию .NET SDK
+      - name: Setup .NET
+        uses: actions/setup-dotnet@d4c94342e560b34958eacfc5d055d21461ed1c5d
+        with:
+          dotnet-version: 10.0.405
+          cache: true
+          cache-dependency-path: |
+            life-pilot/backend/LifePilot.Api/packages.lock.json
+            life-pilot/backend/LifePilot.Tests/packages.lock.json
+      # Этап 1. Тестирование
+      - name: Restore dependencies
+        run: dotnet restore life-pilot/backend/LifePilot.slnx --locked-mode
+
+      - name: Run tests
+        run: dotnet test life-pilot/backend/LifePilot.slnx --configuration Release --no-restore
+
+      # Этап 2. Настройка Docker Buildx
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@988b5a0280414f521da01fcc63a27aeeb4b104db
+
+      # Этап 3. Сборка с кешированием слоёв
+      - name: Build Docker image
+        uses: docker/build-push-action@263435318d21b8e681c14492fe198d362a7d2c83
+        with:
+          context: ./life-pilot
+          file: ./life-pilot/Dockerfile.good
+          tags: ${{ env.IMAGE_NAME }}:${{ github.sha }}
+          load: true
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      # Этап 4. Проверка безопасности
+      - name: Trivy security scan
+        run: |
+          docker run --rm \
+            -v /var/run/docker.sock:/var/run/docker.sock \
+            -v "$HOME/.cache/trivy:/root/.cache/" \
+            aquasec/trivy:0.77.0 \
+            image \
+            --scanners vuln \
+            --severity CRITICAL \
+            --exit-code 1 \
+            "${{ env.IMAGE_NAME }}:${{ github.sha }}"
+      
+      # Этап 5. Публикация образа
+      - name: Login to GHCR
+        uses: docker/login-action@184bdaa0721073962dff0199f1fb9940f07167d1
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Push Docker image
+        run: docker push "${{ env.IMAGE_NAME }}:${{ github.sha }}"
+
+  # CD: выполняется на локальном Windows-ПК
+  deploy:
+    
+    name: Deploy to local machine
+    needs: ci
+    runs-on: [self-hosted, windows, x64]
+
+    permissions:
+      contents: read
+      packages: read
+
+    steps:
+      - name: Check Docker access
+        shell: pwsh
+        run: |
+          whoami
+          docker version
+      - name: Login to GHCR
+        uses: docker/login-action@184bdaa0721073962dff0199f1fb9940f07167d1
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Pull Docker image
+        env:
+          IMAGE: ${{ env.IMAGE_NAME }}:${{ github.sha }}
+        shell: pwsh
+        run: docker pull $env:IMAGE
+
+      - name: Deploy application
+        env:
+          IMAGE: ${{ env.IMAGE_NAME }}:${{ github.sha }}
+        shell: pwsh
+        run: |
+          $existing = docker ps -a --format '{{.Names}}' |
+            Where-Object { $_ -eq 'lifepilot-good' }
+
+          if ($existing) {
+            docker rm -f lifepilot-good
+          }
+
+          docker run -d `
+            --name lifepilot-good `
+            --restart unless-stopped `
+            -p 8081:8080 `
+            $env:IMAGE
+
+      # Этап 6. Проверка работоспособности
+      - name: Health check
+        shell: pwsh
+        run: |
+          $healthy = $false
+
+          for ($i = 0; $i -lt 30; $i++) {
+            try {
+              $response = Invoke-WebRequest `
+                -Uri "http://localhost:8081/health" `
+                -TimeoutSec 3
+
+              if ($response.StatusCode -eq 200) {
+                $healthy = $true
+                break
+              }
+            }
+            catch {
+              Start-Sleep -Seconds 2
+            }
+          }
+
+          if (-not $healthy) {
+            docker logs lifepilot-good
+            throw "Application health check failed"
+          }
+
+          Write-Host "LifePilot is healthy!"
+          Invoke-WebRequest -Uri "http://localhost:8081/health"
