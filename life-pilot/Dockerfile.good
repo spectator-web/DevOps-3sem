@@ -42,4 +42,4 @@ HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
 
 USER $APP_UID
 
-ENTRYPOINT ["dotnet", "LifePilot.Broken.dll"]
+ENTRYPOINT ["dotnet", "LifePilot.Api.dll"]
