@@ -138,8 +138,10 @@ jobs:
 
           for ($i = 0; $i -lt 30; $i++) {
             try {
+            
               $response = Invoke-WebRequest `
                 -Uri "http://localhost:8081/health" `
+                -UseBasicParsing `
                 -TimeoutSec 3
 
               if ($response.StatusCode -eq 200) {
@@ -158,4 +160,4 @@ jobs:
           }
 
           Write-Host "LifePilot is healthy!"
-          Invoke-WebRequest -Uri "http://localhost:8081/health"
+          Invoke-WebRequest -Uri "http://localhost:8081/health" -UseBasicParsing
