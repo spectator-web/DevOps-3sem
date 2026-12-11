@@ -1,14 +1,26 @@
-# Игнорируем артефакты сборки C#
+# C# / .NET build artifacts
 **/bin/
 **/obj/
+**/TestResults/
 *.user
 *.suo
 
-# Прочий мусор
+# IDE
 .vs/
 .vscode/
 .idea/
+
+# OS
 .DS_Store
+Thumbs.db
+
+# Logs
+*.log
+
+# Environment secrets
+.env
+.env.*
+!.env.example
 
 # SSL certificates and private keys
 life-pilot/nginx/ssl/*.pfx

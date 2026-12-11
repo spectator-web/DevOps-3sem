@@ -12,6 +12,10 @@ permissions:
 
 jobs:
   build-and-deploy:
+    # BAD PRACTICE 3:
+    # Используется временный GitHub-hosted runner.
+    # Контейнер не останется работать после завершения job.
+    # BAD PRACTICE 1:-t lifepilot:latest  не фиксирует конкретную версию образа. При каждом новом push он перезаписывается. Нельзя надёжно определить, какая версия приложения была развёрнута, и легко потерять возможность отката.
     runs-on: ubuntu-latest
 
     steps:
@@ -25,7 +29,9 @@ jobs:
             -f life-pilot/Dockerfile.good \
             -t lifepilot:latest \
             ./life-pilot
-
+      # BAD PRACTICE 2:
+      # Отсутствует сканирование Docker-образа через Trivy.
+      # Уязвимый образ может быть опубликован и развёрнут.
       - name: Login to GitHub Container Registry
         run: |
           echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io \
