@@ -4,7 +4,7 @@ name: Good CI-CD Pipeline
 on:
   push:
     branches:
-      - lab3
+      - lab3-rollback
 
 permissions:
   contents: read
@@ -105,23 +105,54 @@ jobs:
 
           Write-Host "Docker version:"
           & $docker version
-
-      - name: Pull Docker image
+      - name: Deploy with automatic rollback
         env:
           IMAGE: ${{ env.IMAGE_NAME }}:${{ github.sha }}
         shell: powershell -ExecutionPolicy Bypass -File {0}
-        run: docker pull $env:IMAGE
-
-      - name: Deploy application
-        env:
-          IMAGE: ${{ env.IMAGE_NAME }}:${{ github.sha }}
-        shell:  powershell -ExecutionPolicy Bypass -File {0}
         run: |
-          $existing = docker ps -a --format '{{.Names}}' |
-            Where-Object { $_ -eq 'lifepilot-good' }
+          $ErrorActionPreference = "Stop"
 
-          if ($existing) {
-            docker rm -f lifepilot-good
+          # 1. Сохраняем предыдущую версию
+          $previousImage = docker inspect --format '{{.Config.Image}}' lifepilot-good 2>$null
+
+          if ($LASTEXITCODE -ne 0 -or -not $previousImage) {
+            throw "Cannot determine previous image. Deployment cancelled."
+          }
+
+          Write-Host "Previous image: $previousImage"
+          Write-Host "New image: $env:IMAGE"
+
+          # 2. Загружаем новый образ до остановки старого
+          docker pull $env:IMAGE
+          if ($LASTEXITCODE -ne 0) {
+            throw "Failed to pull new image."
+          }
+
+          # Функция проверки работоспособности
+          function Test-Health {
+            for ($i = 0; $i -lt 30; $i++) {
+              try {
+                $response = Invoke-WebRequest `
+                  -Uri "http://localhost:8081/health" `
+                  -UseBasicParsing `
+                  -TimeoutSec 3
+
+                if ($response.StatusCode -eq 200) {
+                  return $true
+                }
+              }
+              catch {
+                Start-Sleep -Seconds 2
+              }
+            }
+
+            return $false
+          }
+
+          # 3. Разворачиваем новый релиз
+          docker rm -f lifepilot-good
+          if ($LASTEXITCODE -ne 0) {
+            throw "Failed to remove previous container."
           }
 
           docker run -d `
@@ -130,34 +161,42 @@ jobs:
             -p 8081:8080 `
             $env:IMAGE
 
-      # Этап 6. Проверка работоспособности
-      - name: Health check
-        shell: powershell -ExecutionPolicy Bypass -File {0}
-        run: |
-          $healthy = $false
-
-          for ($i = 0; $i -lt 30; $i++) {
-            try {
-            
-              $response = Invoke-WebRequest `
-                -Uri "http://localhost:8081/health" `
-                -UseBasicParsing `
-                -TimeoutSec 3
-
-              if ($response.StatusCode -eq 200) {
-                $healthy = $true
-                break
-              }
-            }
-            catch {
-              Start-Sleep -Seconds 2
-            }
+          if ($LASTEXITCODE -ne 0) {
+            Write-Host "New container failed to start."
+            $newHealthy = $false
+          }
+          else {
+            $newHealthy = Test-Health
           }
 
-          if (-not $healthy) {
-            docker logs lifepilot-good
-            throw "Application health check failed"
+          # 4. Новый релиз работает — завершаем успешно
+          if ($newHealthy) {
+            Write-Host "New release is healthy!"
+            exit 0
           }
 
-          Write-Host "LifePilot is healthy!"
-          Invoke-WebRequest -Uri "http://localhost:8081/health" -UseBasicParsing
+          # 5. Новый релиз сломан — запускаем rollback
+          Write-Host "New release failed. Starting rollback..."
+
+          docker logs lifepilot-good
+          docker rm -f lifepilot-good 2>$null
+
+          docker run -d `
+            --name lifepilot-good `
+            --restart unless-stopped `
+            -p 8081:8080 `
+            $previousImage
+
+          if ($LASTEXITCODE -ne 0) {
+            throw "CRITICAL: Failed to start previous version!"
+          }
+
+          # 6. Проверяем восстановленную версию
+          if (Test-Health) {
+            Write-Host "Rollback successful!"
+            Write-Host "Restored image: $previousImage"
+            throw "New release failed. Previous version successfully restored."
+          }
+
+          docker logs lifepilot-good
+          throw "CRITICAL: Rollback failed. Application is unhealthy."
