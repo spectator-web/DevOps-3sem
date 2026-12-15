@@ -33,7 +33,7 @@ jobs:
       - name: Build Docker image
         run: |
           docker build \
-            -f life-pilot/Dockerfile.bad \
+            -f life-pilot/Dockerfile.good \
             -t lifepilot:latest \
             ./life-pilot
 
