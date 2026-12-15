@@ -51,7 +51,7 @@ jobs:
         uses: docker/build-push-action@263435318d21b8e681c14492fe198d362a7d2c83
         with:
           context: ./life-pilot
-          file: ./life-pilot/labs/lab2-docker/Dockerfile.bad
+          file: ./life-pilot/Dockerfile.good
           tags: ${{ env.IMAGE_NAME }}:${{ github.sha }}
           load: true
           cache-from: type=gha

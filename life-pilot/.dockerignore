@@ -17,4 +17,4 @@
 nginx/htpasswd
 
 # Docker
-**/Dockerfile.good
+**/Dockerfile.bad
