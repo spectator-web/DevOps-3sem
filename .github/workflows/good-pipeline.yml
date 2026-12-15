@@ -4,7 +4,7 @@ name: Good CI-CD Pipeline
 on:
   push:
     branches:
-      - lab3-rollback
+      - lab3
 
 permissions:
   contents: read
