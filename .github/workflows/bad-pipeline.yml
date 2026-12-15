@@ -1,4 +1,3 @@
-
 name: Bad CI-CD Pipeline
 
 on:
@@ -6,32 +5,40 @@ on:
     branches:
       - lab3
 
+# BAD PRACTICE 6: излишне широкие права на весь workflow (packages: write глобально)
 permissions:
   contents: read
   packages: write
 
 jobs:
   build-and-deploy:
-    # BAD PRACTICE 3:
-    # Используется временный GitHub-hosted runner.
-    # Контейнер не останется работать после завершения job.
-    # BAD PRACTICE 1:-t lifepilot:latest  не фиксирует конкретную версию образа. При каждом новом push он перезаписывается. Нельзя надёжно определить, какая версия приложения была развёрнута, и легко потерять возможность отката.
+    # BAD PRACTICE 4: плавающая версия ubuntu-latest + эфемерный GitHub-runner:
+    # "задеплоенный" контейнер умрёт вместе с VM job — сервис никто никогда не увидит.
     runs-on: ubuntu-latest
 
     steps:
+      # BAD PRACTICE 5: экшен закреплён плавающим тегом v4, а не SHA;
+      # версия .NET SDK тоже не зафиксирована (что стоит на runner — то и возьмём)
       - name: Checkout
         uses: actions/checkout@v4
+
+      # BAD PRACTICE 1: результат тестов игнорируется (continue-on-error).
+      # Падающий тест НЕ останавливает пайплайн — плохой код едет в "прод".
       - name: Run tests
+        continue-on-error: true
         run: dotnet test life-pilot/backend/LifePilot.slnx
+
+      # BAD PRACTICE 2: мутабельный тег latest — версия не фиксируется,
+      # каждый push перезаписывает образ, откат невозможен. Кеша тоже нет.
       - name: Build Docker image
         run: |
           docker build \
             -f life-pilot/Dockerfile.good \
             -t lifepilot:latest \
             ./life-pilot
-      # BAD PRACTICE 2:
-      # Отсутствует сканирование Docker-образа через Trivy.
-      # Уязвимый образ может быть опубликован и развёрнут.
+
+      # BAD PRACTICE 3: нет сканирования Trivy — уязвимый образ
+      # беспрепятственно публикуется и "деплоится".
       - name: Login to GitHub Container Registry
         run: |
           echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io \
@@ -43,6 +50,8 @@ jobs:
           docker tag lifepilot:latest ghcr.io/${{ github.repository_owner }}/lifepilot:latest
           docker push ghcr.io/${{ github.repository_owner }}/lifepilot:latest
 
+      # BAD PRACTICE 4 (продолжение): фейковый деплой без проверки живости —
+      # после docker run нет ни curl, ни health-check, "успех" по факту запуска.
       - name: Deploy
         run: |
           echo "Deploying application..."

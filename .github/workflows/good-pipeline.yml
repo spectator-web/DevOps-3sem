@@ -83,7 +83,6 @@ jobs:
 
   # CD: выполняется на локальном Windows-ПК
   deploy:
-    
     name: Deploy to local machine
     needs: ci
     runs-on: [self-hosted, windows, x64]
@@ -96,15 +95,13 @@ jobs:
       - name: Check Docker access
         shell: powershell -ExecutionPolicy Bypass -File {0}
         run: |
-          whoami
-
+          Write-Host "Checking Docker availability..."
           $docker = "C:\Users\nikit\AppData\Local\Programs\DockerDesktop\resources\bin\docker.exe"
-
-          Write-Host "Docker exists:"
-          Test-Path $docker
-
-          Write-Host "Docker version:"
+          if (-Not (Test-Path $docker)) {
+            throw "Docker executable not found at $docker"
+          }
           & $docker version
+
       - name: Deploy with automatic rollback
         env:
           IMAGE: ${{ env.IMAGE_NAME }}:${{ github.sha }}
@@ -112,14 +109,15 @@ jobs:
         run: |
           $ErrorActionPreference = "Stop"
 
-          # 1. Сохраняем предыдущую версию
-          $previousImage = docker inspect --format '{{.Config.Image}}' lifepilot-good 2>$null
+          # 1. Проверяем, существует ли предыдущий контейнер (для обработки ПЕРВОГО деплоя)
+          $containerExists = docker ps -a --filter "name=^lifepilot-good$" --format "{{.Names}}"
+          $previousImage = ""
 
-          if ($LASTEXITCODE -ne 0 -or -not $previousImage) {
-            throw "Cannot determine previous image. Deployment cancelled."
+          if ($containerExists -eq "lifepilot-good") {
+            $previousImage = docker inspect --format '{{.Config.Image}}' lifepilot-good 2>$null
           }
 
-          Write-Host "Previous image: $previousImage"
+          Write-Host "Previous image: $(if ($previousImage) { $previousImage } else { 'NONE (First deployment)' })"
           Write-Host "New image: $env:IMAGE"
 
           # 2. Загружаем новый образ до остановки старого
@@ -132,34 +130,25 @@ jobs:
           function Test-Health {
             for ($i = 0; $i -lt 30; $i++) {
               try {
-                $response = Invoke-WebRequest `
-                  -Uri "http://localhost:8081/health" `
-                  -UseBasicParsing `
-                  -TimeoutSec 3
-
-                if ($response.StatusCode -eq 200) {
-                  return $true
-                }
+                $response = Invoke-WebRequest -Uri "http://localhost:8081/health" -UseBasicParsing -TimeoutSec 3
+                if ($response.StatusCode -eq 200) { return $true }
               }
               catch {
                 Start-Sleep -Seconds 2
               }
             }
-
             return $false
           }
 
           # 3. Разворачиваем новый релиз
-          docker rm -f lifepilot-good
-          if ($LASTEXITCODE -ne 0) {
-            throw "Failed to remove previous container."
+          if ($containerExists -eq "lifepilot-good") {
+            docker rm -f lifepilot-good
+            if ($LASTEXITCODE -ne 0) {
+              throw "Failed to remove previous container."
+            }
           }
 
-          docker run -d `
-            --name lifepilot-good `
-            --restart unless-stopped `
-            -p 8081:8080 `
-            $env:IMAGE
+          docker run -d --name lifepilot-good --restart unless-stopped -p 8081:8080 $env:IMAGE
 
           if ($LASTEXITCODE -ne 0) {
             Write-Host "New container failed to start."
@@ -177,15 +166,14 @@ jobs:
 
           # 5. Новый релиз сломан — запускаем rollback
           Write-Host "New release failed. Starting rollback..."
-
           docker logs lifepilot-good
           docker rm -f lifepilot-good 2>$null
 
-          docker run -d `
-            --name lifepilot-good `
-            --restart unless-stopped `
-            -p 8081:8080 `
-            $previousImage
+          if ([string]::IsNullOrEmpty($previousImage)) {
+            throw "CRITICAL: New release failed and there is no previous image to roll back to!"
+          }
+
+          docker run -d --name lifepilot-good --restart unless-stopped -p 8081:8080 $previousImage
 
           if ($LASTEXITCODE -ne 0) {
             throw "CRITICAL: Failed to start previous version!"
@@ -195,8 +183,18 @@ jobs:
           if (Test-Health) {
             Write-Host "Rollback successful!"
             Write-Host "Restored image: $previousImage"
-            throw "New release failed. Previous version successfully restored."
+            # Используем exit 1, чтобы GitHub Actions пометил шаг как failed (мы же хотим знать, что продакшен упал)
+            exit 1 
           }
 
           docker logs lifepilot-good
           throw "CRITICAL: Rollback failed. Application is unhealthy."
+
+      # 6. Очистка дискового пространства (выполняется ВСЕГДА, даже при ошибке)
+      - name: Cleanup old Docker images
+        if: always() # <-- Ключевой момент: шаг выполнится независимо от результата деплоя
+        shell: powershell -ExecutionPolicy Bypass -File {0}
+        run: |
+          Write-Host "Cleaning up unused Docker images older than 24 hours..."
+          docker image prune -f --filter "until=24h"
+          Write-Host "Cleanup completed."
